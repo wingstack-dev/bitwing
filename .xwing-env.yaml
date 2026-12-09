@@ -1,0 +1,39 @@
+project: bitwing
+profiles:
+  - local
+  - prod
+tools:
+  bitwing:
+    install:
+      - bash
+      - bin/xwing-install.sh
+    runtime: bitwing
+commands:
+  install:
+    argv: [env, GOWORK=off, sh, -c, 'go -C backend mod download && go -C .sparkwing mod download && pnpm --dir frontend install --frozen-lockfile --prefer-offline']
+    description: Prepare both Go modules and dashboard dependencies
+  build:
+    argv: [env, GOWORK=off, sh, -c, 'go -C backend build -o ../bin/bitwing ./cmd/bitwing && bash bin/build-frontend.sh']
+    description: Build the local CLI and production dashboard
+  test:
+    argv: [env, GOWORK=off, sparkwing, run, backend-test, --route, local]
+    description: Run backend Go tests through machine admission
+  test-frontend:
+    argv: [pnpm, test]
+    dir: frontend
+    description: Run dashboard unit tests
+  test-pipeline:
+    argv: [env, GOWORK=off, go, test, -p, "4", ./...]
+    dir: .sparkwing
+    description: Run pipeline helper tests
+  run:
+    argv: [env, GOWORK=off, go, run, ./cmd/bitwing]
+    dir: backend
+    description: Run the checkout CLI with arguments after --
+  verify:
+    argv: [env, GOWORK=off, sparkwing, run, pre-commit, --route, local]
+    description: Run the repository landing gate
+landing:
+  branch: main
+  verify: verify
+  push: true

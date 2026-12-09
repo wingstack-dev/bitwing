@@ -1,0 +1,35 @@
+# Registry of every pipeline this repo defines; each entry becomes a target for
+# `sparkwing run <name>`. Add one with `sparkwing pipeline new --name <name>`.
+pipelines:
+  - name: pre-commit
+    entrypoint: PreCommit
+    on:
+      pre_commit: {}
+
+  # Never run merely because a branch is being pushed.
+  - name: pre-push
+    entrypoint: PrePush
+
+  # Untriggered on purpose: staleness is clocked by whoever cuts the next
+  # release, so no push can clear it. Run it on a schedule.
+  - name: version-staleness
+    entrypoint: VersionStaleness
+
+  - name: backend-test
+    entrypoint: BackendTest
+
+  - name: install
+    entrypoint: Install
+
+  # Arms nothing until a machine runs
+  # `sparkwing schedules install -C <bitwing checkout> --schedule backup`.
+  # Hourly fires are cheap: `--due` snapshots at most once a day.
+  - name: backup
+    entrypoint: Backup
+    on:
+      schedule:
+        - cron: "0 * * * *"
+          tz: local
+          where: local
+          overlap: skip
+          catch_up: 1h

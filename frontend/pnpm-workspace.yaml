@@ -1,0 +1,8 @@
+# sharp's install script fetches its prebuilt libvips binary; without it the
+# image optimizer falls back to a source build or fails outright.
+allowBuilds:
+  sharp: true
+
+# pnpm does not read npm's top-level `overrides`, so the postcss floor lives here.
+overrides:
+  postcss: ^8.5.10

@@ -1,0 +1,174 @@
+# command paths, from the live command surface (hidden and aliases included)
+# A bare line is a visible command; "path: hidden" is registered but off
+# help and completion; "path: alias of X" is an alternate spelling of X.
+
+attention: alias of inbox
+backup
+backup list
+backup pull
+backup restore
+backup run
+brief
+chore
+chore add
+chore claim
+chore deliver
+chore due
+chore list
+chore outcome
+chore outcomes
+chore runs
+chore scheduler
+chore scheduler event
+chore scheduler fail
+chore scheduler heartbeat
+chore scheduler run
+chore scheduler status
+chore show
+completion: hidden
+completion bash: hidden
+completion fish: hidden
+completion powershell: hidden
+completion zsh: hidden
+config
+config set
+config show
+delivery-profile
+delivery-profile list
+delivery-profile publish
+delivery-profile show
+docs
+finding
+finding add
+finding dismiss
+finding list
+finding promote
+finding record
+finding show
+finding sources
+group
+group add
+group create
+group edit
+group rm-ticket
+group show
+group snooze
+group status
+group tree
+group wake
+inbox
+info
+init
+needs-you: alias of inbox
+profile
+profile list
+profile rm
+profile set
+profile use
+remote
+remote clear
+remote set
+remote status
+serve
+serve logs
+serve restart
+serve run
+serve start
+serve status
+serve stop
+switch
+t: alias of ticket
+ticket
+ticket ack
+ticket close
+ticket comment
+ticket contract
+ticket contract opt-out
+ticket contract pin
+ticket contract show
+ticket create
+ticket defer
+ticket deliver: alias of ticket delivery
+ticket delivery
+ticket delivery declare
+ticket delivery drop
+ticket delivery list
+ticket delivery withdraw: alias of ticket delivery drop
+ticket edit
+ticket esc: alias of ticket escalation
+ticket escalation
+ticket escalation handoff
+ticket escalation list
+ticket escalation raise
+ticket escalation resolve
+ticket events
+ticket evidence
+ticket export
+ticket ext
+ticket ext clear
+ticket ext get
+ticket ext list
+ticket ext set
+ticket history
+ticket label
+ticket link
+ticket list
+ticket queue
+ticket report
+ticket revert
+ticket show
+ticket snooze
+ticket stage
+ticket stage complete
+ticket stage list
+ticket stage start
+ticket status
+ticket timeline
+ticket transition
+ticket transition-occurrences
+ticket transitions
+ticket unlink
+ticket wake
+ticket workflow
+ticket workflow list
+ticket workflow publish
+ticket workflow show
+tools
+tools act: alias of tools activity
+tools activities: alias of tools activity
+tools activity
+tools activity add
+tools activity list
+tools activity show
+tools feed: alias of tools activity
+tools g: alias of tools git
+tools git
+tools git branches
+tools git commit
+tools git express
+tools git push
+tools git search-blame
+tools git search-diffs
+tools git search-history
+tools git search-messages
+tools git search-show
+tools git sync-main
+tools ports
+tools ports kill
+tools ports list
+tools resolve
+tools riplace
+tools surface: hidden
+update
+version
+workflow
+workflow cancel
+workflow finish
+workflow list
+workflow next
+workflow publish
+workflow run
+workflow runs
+workflow show
+workflow start
+workflow step

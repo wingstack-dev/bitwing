@@ -1,0 +1,29 @@
+{
+  "name": "bitwing-dashboard",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "test": "node --test lib/*.test.ts",
+    "test:browser": "node browser/queue-workflow.mjs",
+    "test:browser:workflows": "node browser/workflow-checklists.mjs",
+    "test:browser:snooze": "node browser/snooze-workflow.mjs",
+    "test:browser:workspace": "node browser/ticket-workspace.mjs"
+  },
+  "dependencies": {
+    "next": "15.5.28",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.30",
+    "@types/react": "19.0.12",
+    "@types/react-dom": "19.0.5",
+    "typescript": "5.8.3"
+  }
+}

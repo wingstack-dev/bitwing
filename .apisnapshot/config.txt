@@ -1,0 +1,11 @@
+# bitwingconfig.Config shape (~/.bitwing/config.yaml) (path: gotype)
+
+backup.download_command: string
+backup.keep_count: int
+backup.upload_command: string
+owner_actor: string
+profile: string
+profiles.<name>.http.token: string
+profiles.<name>.http.url: string
+profiles.<name>.transport: string
+source_dir: string

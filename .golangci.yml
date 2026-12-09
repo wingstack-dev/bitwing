@@ -1,0 +1,134 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+issues:
+  # Gates override this with full-scope lint when the ref or ancestry is absent.
+  new-from-merge-base: origin/main
+
+linters:
+  default: none
+  enable:
+    - bidichk
+    - bodyclose
+    - copyloopvar
+    - depguard
+    - errcheck
+    - errorlint
+    - forbidigo
+    - govet
+    - ineffassign
+    - misspell
+    - nolintlint
+    - staticcheck
+    - unconvert
+    - usestdlibvars
+  settings:
+    govet:
+      enable-all: true
+      disable:
+        # Mechanical, rarely affects performance, produces noisy reorderings.
+        - fieldalignment
+        # Legitimate often enough that the noise outweighs the catches.
+        - shadow
+    staticcheck:
+      checks:
+        - all
+        # Formatting suggestions we have our own opinions on.
+        - -QF1001
+        - -QF1002
+        - -QF1003
+        - -QF1004
+        - -QF1005
+        - -QF1006
+        - -QF1007
+        - -QF1008
+        - -QF1009
+        - -QF1010
+        - -QF1011
+        - -QF1012
+        # Mandatory godoc on every package / exported func / exported type is
+        # not worth it for internal code.
+        - -ST1000
+        - -ST1020
+        - -ST1021
+    errcheck:
+      exclude-functions:
+        - fmt.Print
+        - fmt.Printf
+        - fmt.Println
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - (io.Closer).Close
+        - (*os.File).Close
+        - (net/http.ResponseWriter).Write
+    errorlint:
+      errorf: true
+      asserts: true
+      comparison: true
+    misspell:
+      locale: US
+      ignore-rules:
+        # Cancelled is part of the persisted ticket lifecycle.
+        - cancelled
+        - cancelling
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+      allow-unused: false
+    depguard:
+      rules:
+        main:
+          deny:
+            - pkg: io/ioutil
+              desc: "io/ioutil is deprecated since Go 1.16; use io and os."
+            - pkg: github.com/pkg/errors
+              desc: "use stdlib errors with %w wrapping; errors.Is/As replaces pkg/errors.Cause/As."
+            - pkg: gopkg.in/yaml.v2
+              desc: "use gopkg.in/yaml.v3; v2 is unmaintained and has known issues with anchor handling."
+            - pkg: github.com/stretchr/testify/assert
+              desc: "use testify/require instead so a failed assertion stops the test (assert keeps going and produces follow-on noise)."
+            - pkg: github.com/spf13/viper
+              desc: "no config framework in a wing CLI; use the typed Bitwing configuration loader."
+            - pkg: github.com/spf13/cobra
+              desc: "use Bitwing's native command declarations and pflag parser."
+    forbidigo:
+      # analyze-types=false keeps the rule on textual matches, so it never has
+      # to load full type info.
+      exclude-godoc-examples: true
+      analyze-types: false
+      forbid:
+        - pattern: ^panic$
+          msg: "panic() in library code is a hard crash; return an error and let the caller decide. Allowed in cmd/**/main.go and _test.go (see exclusions)."
+        - pattern: ^os\.Exit$
+          msg: "os.Exit short-circuits deferred cleanup; return an error from main or use orchestrator-managed shutdown. Allowed in cmd/**/main.go (see exclusions)."
+        - pattern: ^fmt\.Println$
+          msg: "fmt.Println bypasses the structured logger; use the configured logger. Allowed in cmd/**/main.go and _test.go (see exclusions)."
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+      - path: _test\.go
+        linters:
+          - forbidigo
+      # The forbidigo bans target library code, not binary entry points.
+      - path: cmd/
+        linters:
+          - forbidigo
+      - path: \.pb\.go$
+        linters:
+          - all
+      - source: "^// Code generated"
+        linters:
+          - all
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    gofumpt:
+      extra-rules: true

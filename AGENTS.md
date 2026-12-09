@@ -1,6 +1,6 @@
 # Agent orientation
 
-This repository is private.
+This repository is public. Every commit is publication, so commit nothing private: no credentials, personal data, internal host names or working notes.
 
 - Read [README.md](README.md) for setup and tests. [DELIVERY.md](DELIVERY.md)
   explains the checks and release decisions. Xwing can run the same development

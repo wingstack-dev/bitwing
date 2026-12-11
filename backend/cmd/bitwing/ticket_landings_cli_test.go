@@ -265,3 +265,126 @@ func TestRecordLandingsReadsTheWholeBranchWhenTheRememberedCommitIsMissing(t *te
 		t.Fatalf("results = %+v, want %s recorded from the whole branch", results, landed)
 	}
 }
+
+func TestRecordLandingsSharesIdentityAndCursorAcrossLinkedWorktrees(t *testing.T) {
+	useTempWorkDB(t)
+	ctx := context.Background()
+	s := openTestDBStore(t)
+	firstTicket, _ := s.CreateTicket(ctx, work.Ticket{Title: "from primary"})
+	secondTicket, _ := s.CreateTicket(ctx, work.Ticket{Title: "from worktree"})
+
+	primary := filepath.Join(t.TempDir(), "weavewing")
+	if err := os.Rename(initGitRepoOnBranch(t, "main"), primary); err != nil {
+		t.Fatal(err)
+	}
+	unrelated := initGitRepoOnBranch(t, "main")
+	commitInRepo(t, primary, "fix: first ("+firstTicket.Key+")")
+
+	linked := filepath.Join(t.TempDir(), "weave-lane-42")
+	wtCmd := exec.Command("git", "-C", primary, "worktree", "add", "-q", "-b", "lane", linked)
+	wtCmd.Env = env.CleanGitEnviron("GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+	if out, err := wtCmd.CombinedOutput(); err != nil {
+		t.Fatalf("git worktree add: %v\n%s", err, out)
+	}
+
+	mustRunCLI(t, ticketCmd(), "record-landings", "--repo", primary, "--ref", "main", "-o", "json")
+	second := commitInRepo(t, linked, "fix: second ("+secondTicket.Key+")")
+
+	t.Setenv("GIT_DIR", filepath.Join(unrelated, ".git"))
+	results := decodeLandingResults(t, mustRunCLI(t, ticketCmd(), "record-landings", "--repo", linked, "--ref", second, "-o", "json"))
+	if len(results) != 1 || results[0].Ticket != secondTicket.Key || results[0].Repository != "weavewing" {
+		t.Fatalf("worktree results = %+v, want only %s under weavewing", results, secondTicket.Key)
+	}
+	cursor, err := s.LandingCursor(ctx, "weavewing")
+	if err != nil || cursor != second {
+		t.Fatalf("cursor = %q (%v), want %s", cursor, err, second)
+	}
+}
+
+func TestRecordLandingsSkipsCancelledAndIgnoresZeroTicketKey(t *testing.T) {
+	useTempWorkDB(t)
+	ctx := context.Background()
+	s := openTestDBStore(t)
+	cancelled, _ := s.CreateTicket(ctx, work.Ticket{Title: "cancelled"})
+	cancelledStatus := work.StatusCancelled
+	reason := "obsolete"
+	if _, err := s.UpdateTicket(ctx, cancelled.ID, work.TicketUpdate{Status: &cancelledStatus, Cancel: &reason}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	open, _ := s.CreateTicket(ctx, work.Ticket{Title: "open"})
+
+	repo := initGitRepoOnBranch(t, "main")
+	commitInRepo(t, repo, "test: verify BW-0 parser guard ("+cancelled.Key+")")
+	second := commitInRepo(t, repo, "fix: real work ("+open.Key+")")
+
+	results := decodeLandingResults(t, mustRunCLI(t, ticketCmd(), "record-landings", "--repo", repo, "--ref", "main", "-o", "json"))
+	if len(results) != 2 || results[0].Outcome != work.LandingSkipped || results[0].Reason != "ticket is cancelled" || results[1].Ticket != open.Key || results[1].Outcome != work.LandingRecorded {
+		t.Fatalf("results = %+v, want cancelled skipped and %s recorded", results, open.Key)
+	}
+	if ev, _ := s.ListWorkflowEvidence(ctx, cancelled.ID); len(ev) != 0 {
+		t.Errorf("cancelled ticket received evidence: %+v", ev)
+	}
+	if got, _ := s.GetTicket(ctx, cancelled.ID); got.Status != work.StatusCancelled {
+		t.Errorf("cancelled ticket status = %q", got.Status)
+	}
+	if cursor, _ := s.LandingCursor(ctx, filepath.Base(repo)); cursor != second {
+		t.Errorf("cursor = %q, want %s", cursor, second)
+	}
+}
+
+func TestRecordLandingsDoesNotRewindCursorOnOlderRef(t *testing.T) {
+	useTempWorkDB(t)
+	ctx := context.Background()
+	s := openTestDBStore(t)
+	ticket, _ := s.CreateTicket(ctx, work.Ticket{Title: "ordered"})
+
+	repo := initGitRepoOnBranch(t, "main")
+	first := commitInRepo(t, repo, "fix: one ("+ticket.Key+")")
+	second := commitInRepo(t, repo, "fix: two ("+ticket.Key+")")
+	mustRunCLI(t, ticketCmd(), "record-landings", "--repo", repo, "--ref", second, "-o", "json")
+
+	if out := mustRunCLI(t, ticketCmd(), "record-landings", "--repo", repo, "--ref", first, "-o", "json"); strings.TrimSpace(out) != "" {
+		t.Errorf("older ref output = %q, want empty", out)
+	}
+	if cursor, _ := s.LandingCursor(ctx, filepath.Base(repo)); cursor != second {
+		t.Errorf("cursor rewound to %q, want %s", cursor, second)
+	}
+
+	mustRunCLI(t, ticketCmd(), "record-landings", "--repo", repo, "--ref", first, "--since", first+"~1", "-o", "json")
+	if cursor, _ := s.LandingCursor(ctx, filepath.Base(repo)); cursor != second {
+		t.Errorf("cursor rewound on --since older ref to %q, want %s", cursor, second)
+	}
+}
+
+func TestShortCloseRefusesCustomWorkflowBeforeWritingReport(t *testing.T) {
+	useTempWorkDB(t)
+	ctx := context.Background()
+	s := openTestDBStore(t)
+	wf, err := s.PutWorkflow(ctx, work.WorkflowDefinition{
+		Key:          "custom",
+		InitialState: "open",
+		States: []work.WorkflowState{
+			{Name: "open", Label: "open", Order: 10, Turn: work.TurnAgent},
+			{Name: "closed", Label: "closed", Order: 20, Terminal: true},
+		},
+		Transitions: []work.WorkflowTransition{
+			{Name: "finish", From: []string{"open"}, To: "closed"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticket, err := s.CreateTicket(ctx, work.Ticket{Title: "custom flow", Priority: "P3", WorkflowKey: wf.Key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recordLandedCommit(t, ticket)
+
+	_, err = runCLI(t, ticketStatusCmd(), "-i", ticket.Key, "-s", "done", "--summary", "Finished it.")
+	if err == nil || !strings.Contains(err.Error(), "explicit workflow transition") {
+		t.Fatalf("err = %v, want a custom-workflow refusal", err)
+	}
+	if _, ok, _ := s.LatestReport(ctx, ticket.ID); ok {
+		t.Error("refused custom-workflow short close wrote a closing report")
+	}
+}

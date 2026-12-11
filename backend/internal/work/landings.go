@@ -45,12 +45,32 @@ func (s *Store) LandingCursor(ctx context.Context, repository string) (string, e
 	return s.getSetting(ctx, landingCursorSettingPrefix+repository)
 }
 
-// SetLandingCursor remembers the commit a repository has been read through.
-func (s *Store) SetLandingCursor(ctx context.Context, repository, commit string) error {
+// AdvanceLandingCursor remembers the commit a repository has been read through.
+// When expected is non-nil, the cursor moves only if it still holds *expected
+// (empty means no cursor yet), so a slower concurrent run cannot clobber a
+// newer one.
+func (s *Store) AdvanceLandingCursor(ctx context.Context, repository, commit string, expected *string) error {
 	if strings.TrimSpace(repository) == "" || strings.TrimSpace(commit) == "" {
 		return errors.New("a landing cursor needs a repository and a commit")
 	}
-	return s.setSetting(ctx, landingCursorSettingPrefix+repository, commit)
+	key := landingCursorSettingPrefix + repository
+	if expected == nil {
+		return s.setSetting(ctx, key, commit)
+	}
+	if *expected == "" {
+		_, err := s.db.ExecContext(ctx,
+			`INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)`, key, commit)
+		if err != nil {
+			return fmt.Errorf("write setting %s: %w", key, err)
+		}
+		return nil
+	}
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE settings SET value = ? WHERE key = ? AND value = ?`, commit, key, *expected)
+	if err != nil {
+		return fmt.Errorf("write setting %s: %w", key, err)
+	}
+	return nil
 }
 
 // RecordLanding adds a landed commit as evidence on a ticket and moves a triage
@@ -68,7 +88,7 @@ func (s *Store) RecordLanding(ctx context.Context, id int64, landing Landing, ac
 	if err != nil {
 		return result, err
 	}
-	if ticket.Status == StatusDone || ticket.Status == StatusCancelled {
+	if ticket.Terminal() {
 		result.Outcome, result.Reason = LandingSkipped, "ticket is "+ticket.Status
 		return result, nil
 	}
@@ -90,12 +110,15 @@ func (s *Store) RecordLanding(ctx context.Context, id int64, landing Landing, ac
 		return result, fmt.Errorf("record %s on %s: %w", landing.Commit, ticket.Key, err)
 	}
 	result.Outcome = LandingRecorded
-	if ticket.Status == StatusTriage {
+	if ticket.Status == StatusTriage && ticket.UsesDefaultWorkflow() {
 		inFlight := StatusInFlight
-		if _, err := s.UpdateTicket(ctx, id, TicketUpdate{Status: &inFlight}, actor); err != nil {
+		updated, err := s.UpdateTicket(ctx, id, TicketUpdate{Status: &inFlight, onlyFromStatus: StatusTriage}, actor)
+		if err != nil {
 			return result, fmt.Errorf("move %s to in_flight: %w", ticket.Key, err)
 		}
-		result.MovedTo = StatusInFlight
+		if updated.Status == StatusInFlight {
+			result.MovedTo = StatusInFlight
+		}
 	}
 	return result, nil
 }

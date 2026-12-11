@@ -180,12 +180,15 @@ func (l *Local) closeShort(ctx context.Context, id int64, req CompleteTicketRequ
 	}
 	ticket, err := l.store.GetTicket(ctx, id)
 	if err != nil {
-		return CompleteTicketResponse{}, NotFound(err)
+		return CompleteTicketResponse{}, Fail(KindInternal, err)
+	}
+	if !ticket.UsesDefaultWorkflow() {
+		return CompleteTicketResponse{}, Invalid(fmt.Errorf("%s uses workflow %s@%d; use an explicit workflow transition", ticket.Key, ticket.WorkflowKey, ticket.WorkflowVersion))
 	}
 	if ticket.Status == work.StatusDone {
 		return CompleteTicketResponse{}, Conflict(fmt.Errorf("%s is already done", key))
 	}
-	if ticket.Priority == work.PriorityP0 || ticket.Priority == "P1" {
+	if ticket.Priority != "P2" && ticket.Priority != "P3" {
 		return CompleteTicketResponse{}, Invalid(fmt.Errorf("%s is %s; a short close is only for P2 and P3 tickets%s", key, ticket.Priority, fullReport))
 	}
 	contract, err := l.store.TicketDeliveryContract(ctx, id)
@@ -232,7 +235,10 @@ func shortCloseReport(summary string, evidence []work.WorkflowEvidence) string {
 		}
 		var landing work.Landing
 		if e.Kind == work.EvidenceLandedCommit && json.Unmarshal(e.Payload, &landing) == nil && landing.Subject != "" {
-			line += fmt.Sprintf(" %q (%s)", landing.Subject, landing.Repository)
+			line += fmt.Sprintf(" %q", landing.Subject)
+			if landing.Repository != "" {
+				line += " (" + landing.Repository + ")"
+			}
 		}
 		b.WriteString(line + "\n")
 	}

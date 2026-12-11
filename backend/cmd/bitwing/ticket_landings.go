@@ -11,6 +11,7 @@ import (
 
 	"github.com/wingstack-dev/bitwing/backend/internal/cli"
 	"github.com/wingstack-dev/bitwing/backend/internal/cliout"
+	"github.com/wingstack-dev/bitwing/backend/internal/env"
 	"github.com/wingstack-dev/bitwing/backend/internal/ledger"
 	"github.com/wingstack-dev/bitwing/backend/internal/work"
 )
@@ -60,31 +61,45 @@ Examples:
 				return err
 			}
 			defer func() { _ = l.Close() }()
+			cursor, err := l.LandingCursor(ctx, ledger.LandingCursorRequest{Repository: name})
+			if err != nil {
+				return err
+			}
+			var resolvedCursor string
+			if cursor.Commit != "" {
+				resolvedCursor, _ = resolveCommit(ctx, repo, cursor.Commit)
+			}
+			alreadyRead := resolvedCursor != "" && isAncestor(ctx, repo, tip, resolvedCursor)
 			var start string
 			if since != "" {
 				if start, err = resolveCommit(ctx, repo, since); err != nil {
 					return fmt.Errorf("--since %s: %w", since, err)
 				}
-			} else {
-				cursor, err := l.LandingCursor(ctx, ledger.LandingCursorRequest{Repository: name})
+			} else if cursor.Commit != "" {
+				if resolvedCursor != "" {
+					start = resolvedCursor
+				} else {
+					fmt.Fprintf(cmd.ErrOrStderr(), "%s was last read through %s, which this checkout lacks; reading the whole branch\n", name, shortCommit(cursor.Commit))
+				}
+			}
+			var commits []ledger.LandedCommit
+			var recorded ledger.RecordLandingsResponse
+			if since != "" || !alreadyRead {
+				commits, err = landedCommits(ctx, repo, start, tip)
 				if err != nil {
 					return err
 				}
-				if cursor.Commit != "" {
-					if start, err = resolveCommit(ctx, repo, cursor.Commit); err != nil {
-						fmt.Fprintf(cmd.ErrOrStderr(), "%s was last read through %s, which this checkout lacks; reading the whole branch\n", name, shortCommit(cursor.Commit))
-					}
+				nextTip := tip
+				if alreadyRead {
+					nextTip = ""
 				}
-			}
-			commits, err := landedCommits(ctx, repo, start, tip)
-			if err != nil {
-				return err
-			}
-			recorded, err := l.RecordLandings(ctx, ledger.RecordLandingsRequest{
-				Repository: name, Tip: tip, Commits: commits, Actor: commandActor(cmd),
-			})
-			if err != nil {
-				return err
+				expected := cursor.Commit
+				recorded, err = l.RecordLandings(ctx, ledger.RecordLandingsRequest{
+					Repository: name, Tip: nextTip, ExpectedCursor: &expected, Commits: commits, Actor: commandActor(cmd),
+				})
+				if err != nil {
+					return err
+				}
 			}
 			switch format {
 			case cliout.JSON:
@@ -145,6 +160,14 @@ func resolveCommit(ctx context.Context, repo, rev string) (string, error) {
 	return hash, nil
 }
 
+func isAncestor(ctx context.Context, repo, older, newer string) bool {
+	if older == newer {
+		return true
+	}
+	_, err := landingGit(ctx, repo, "merge-base", "--is-ancestor", older, newer)
+	return err == nil
+}
+
 // landedCommits lists the commits after start up to tip, oldest first, that
 // name at least one ticket in their subject or Tickets trailer. Keys mentioned
 // only in a message body are references, not deliveries, and are ignored.
@@ -161,7 +184,7 @@ func landedCommits(ctx context.Context, repo, start, tip string) ([]ledger.Lande
 	if err != nil {
 		return nil, fmt.Errorf("read commits %s: %w", rng, err)
 	}
-	keyRE := regexp.MustCompile(`\b` + regexp.QuoteMeta(work.ActiveKeyPrefix()) + `-[0-9]+\b`)
+	keyRE := regexp.MustCompile(`\b` + regexp.QuoteMeta(work.ActiveKeyPrefix()) + `-[1-9][0-9]*\b`)
 	var commits []ledger.LandedCommit
 	for _, rec := range strings.Split(out, "\x1e") {
 		fields := strings.SplitN(strings.TrimSpace(rec), "\x1f", 3)
@@ -171,10 +194,14 @@ func landedCommits(ctx context.Context, repo, start, tip string) ([]ledger.Lande
 		seen := map[string]bool{}
 		var keys []string
 		for _, key := range keyRE.FindAllString(fields[1]+" "+fields[2], -1) {
-			if !seen[key] {
-				seen[key] = true
-				keys = append(keys, key)
+			if seen[key] {
+				continue
 			}
+			if _, err := work.ParseTicketKey(key); err != nil {
+				continue
+			}
+			seen[key] = true
+			keys = append(keys, key)
 		}
 		if len(keys) > 0 {
 			commits = append(commits, ledger.LandedCommit{Commit: fields[0], Subject: fields[1], Tickets: keys})
@@ -185,6 +212,7 @@ func landedCommits(ctx context.Context, repo, start, tip string) ([]ledger.Lande
 
 func landingGit(ctx context.Context, repo string, args ...string) (string, error) {
 	c := exec.CommandContext(ctx, "git", append([]string{"-C", repo}, args...)...)
+	c.Env = env.CleanGitEnviron()
 	out, err := c.Output()
 	if err != nil {
 		var exit *exec.ExitError

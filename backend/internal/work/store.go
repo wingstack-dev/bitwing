@@ -2065,6 +2065,9 @@ type TicketUpdate struct {
 	Ack *bool
 	// AuthorizedBy is recorded on the status transition event, never stored on the ticket.
 	AuthorizedBy string
+	// onlyFromStatus, when non-empty, turns the update into a no-op if the
+	// ticket has already moved out of that status before the write lock.
+	onlyFromStatus string
 }
 
 func (s *Store) UpdateTicket(ctx context.Context, id int64, u TicketUpdate, actor string) (Ticket, error) {
@@ -2251,6 +2254,14 @@ func (s *Store) UpdateTicket(ctx context.Context, id int64, u TicketUpdate, acto
 			lockedTicket, err := deliveryTicketSnapshotWith(ctx, conn, id)
 			if err != nil {
 				return Ticket{}, err
+			}
+			if u.onlyFromStatus != "" && lockedTicket.Status != u.onlyFromStatus {
+				_, _ = conn.ExecContext(ctx, `ROLLBACK`)
+				committed = true
+				if err := conn.Close(); err != nil {
+					return Ticket{}, err
+				}
+				return s.GetTicket(ctx, id)
 			}
 			lockedStatusChanging := u.Status != nil && *u.Status != lockedTicket.Status
 			statusChanging = lockedStatusChanging

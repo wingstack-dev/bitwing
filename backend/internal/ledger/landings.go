@@ -39,12 +39,14 @@ type LandedCommit struct {
 }
 
 // RecordLandingsRequest carries the commits read, oldest first, and the commit
-// they were read through.
+// they were read through. Empty Tip leaves the cursor untouched. When
+// ExpectedCursor is non-nil, the cursor moves only if it still holds that value.
 type RecordLandingsRequest struct {
-	Repository string         `json:"repository"`
-	Tip        string         `json:"tip"`
-	Commits    []LandedCommit `json:"commits,omitempty"`
-	Actor      string         `json:"actor,omitempty"`
+	Repository     string         `json:"repository"`
+	Tip            string         `json:"tip,omitempty"`
+	ExpectedCursor *string        `json:"expected_cursor,omitempty"`
+	Commits        []LandedCommit `json:"commits,omitempty"`
+	Actor          string         `json:"actor,omitempty"`
 }
 
 // RecordLandingsResponse carries one result per ticket a commit names.
@@ -64,8 +66,8 @@ func (l *Local) LandingCursor(ctx context.Context, req LandingCursorRequest) (La
 }
 
 func (l *Local) RecordLandings(ctx context.Context, req RecordLandingsRequest) (RecordLandingsResponse, error) {
-	if strings.TrimSpace(req.Repository) == "" || strings.TrimSpace(req.Tip) == "" {
-		return RecordLandingsResponse{}, Invalid(errors.New("repository and tip are required"))
+	if strings.TrimSpace(req.Repository) == "" {
+		return RecordLandingsResponse{}, Invalid(errors.New("repository is required"))
 	}
 	var out RecordLandingsResponse
 	for _, c := range req.Commits {
@@ -84,8 +86,10 @@ func (l *Local) RecordLandings(ctx context.Context, req RecordLandingsRequest) (
 	}
 	// safety: the cursor moves only after every commit is recorded, so a failed
 	// run is read again from the same place.
-	if err := l.store.SetLandingCursor(ctx, req.Repository, req.Tip); err != nil {
-		return out, Fail(KindInternal, err)
+	if strings.TrimSpace(req.Tip) != "" {
+		if err := l.store.AdvanceLandingCursor(ctx, req.Repository, req.Tip, req.ExpectedCursor); err != nil {
+			return out, Fail(KindInternal, err)
+		}
 	}
 	return out, nil
 }

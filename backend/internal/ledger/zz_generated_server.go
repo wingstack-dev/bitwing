@@ -154,6 +154,11 @@ var operations = map[string]func(Ledger) http.HandlerFunc{
 			return l.LabelTicket(ctx, req)
 		})
 	},
+	"LandingCursor": func(l Ledger) http.HandlerFunc {
+		return serve(l, func(l Ledger, ctx context.Context, req LandingCursorRequest) (LandingCursorResponse, error) {
+			return l.LandingCursor(ctx, req)
+		})
+	},
 	"LedgerInfo": func(l Ledger) http.HandlerFunc {
 		return serve(l, func(l Ledger, ctx context.Context, req LedgerInfoRequest) (LedgerInfoResponse, error) {
 			return l.LedgerInfo(ctx, req)
@@ -287,6 +292,11 @@ var operations = map[string]func(Ledger) http.HandlerFunc{
 	"RecordCheckRun": func(l Ledger) http.HandlerFunc {
 		return serve(l, func(l Ledger, ctx context.Context, req RecordCheckRunRequest) (RecordCheckRunResponse, error) {
 			return l.RecordCheckRun(ctx, req)
+		})
+	},
+	"RecordLandings": func(l Ledger) http.HandlerFunc {
+		return serve(l, func(l Ledger, ctx context.Context, req RecordLandingsRequest) (RecordLandingsResponse, error) {
+			return l.RecordLandings(ctx, req)
 		})
 	},
 	"RecordWorkflowEvidence": func(l Ledger) http.HandlerFunc {

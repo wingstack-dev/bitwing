@@ -114,6 +114,7 @@ ticket label
 ticket link
 ticket list
 ticket queue
+ticket record-landings
 ticket report
 ticket revert
 ticket show

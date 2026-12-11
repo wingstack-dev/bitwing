@@ -12,7 +12,7 @@ import (
 )
 
 func ticketStatusCmd() *cli.Command {
-	var ticketID, status, authorizedBy, report, reason string
+	var ticketID, status, authorizedBy, report, summary, reason string
 	cmd := &cli.Command{
 		Use:   "status",
 		Short: "Set a ticket's status (" + strings.Join(work.TicketStatuses, ", ") + ")",
@@ -32,6 +32,14 @@ Optional stages a profile defines but does not require -- independent review,
 release, verification -- are left alone: the close never claims work it did not
 witness.
 
+A small, low-stakes ticket closes with --summary instead: one sentence saying
+what was done. The short close needs a P2 or P3 ticket that already carries
+recorded evidence, such as a landed commit from 'ticket record-landings', and
+that owes no required delivery stage. It records the sentence and the evidence
+as the closing report. Use the full report for P0 and P1 tickets, for tickets
+whose repository contract still requires a stage, and whenever the work left
+something undone, a follow-up or a decision a reader should see.
+
 Cancelling owes a reason. --reason records why in the canceller's own words,
 and 'ticket show' prints it on the cancelled line, so a backlog sweep leaves a
 readable record instead of a status with no story behind it.
@@ -45,6 +53,7 @@ Examples:
   bitwing ticket status -i BW-3 -s in_flight
   bitwing ticket report --scaffold -o plain > report.md
   bitwing ticket status -i BW-12 -s done --report-file report.md
+  bitwing ticket status -i BW-14 -s done --summary "Fixed the typo in the status help."
   bitwing ticket status -i BW-3 -s cancelled --reason "superseded by BW-9"
   bitwing ticket status -i BW-3 -s cancelled --reason "obsolete: the daemon it patched is gone"`,
 		Args: cli.NoArgs,
@@ -69,6 +78,17 @@ Examples:
 			if report != "" && status != work.StatusDone {
 				return fmt.Errorf("--report / --report-file is the closing report; it only applies to -s done, not %q", status)
 			}
+			if cmd.Flags().Changed("summary") {
+				if status != work.StatusDone {
+					return fmt.Errorf("--summary is the short close; it only applies to -s done, not %q", status)
+				}
+				if report != "" {
+					return fmt.Errorf("pass --summary for a short close or --report / --report-file for the full one, not both")
+				}
+				if strings.TrimSpace(summary) == "" {
+					return fmt.Errorf("--summary must say in one sentence what was done")
+				}
+			}
 			reason = strings.TrimSpace(reason)
 			if reason != "" && status != work.StatusCancelled {
 				return fmt.Errorf("--reason records why a ticket was cancelled; it only applies to -s cancelled, not %q", status)
@@ -80,9 +100,9 @@ Examples:
 			defer func() { _ = l.Close() }()
 			var ticket work.Ticket
 			verb := "updated"
-			if report != "" {
+			if report != "" || summary != "" {
 				closed, err := l.CompleteTicket(cmd.Context(), ledger.CompleteTicketRequest{
-					Key: ticketID, Report: report, Actor: commandActor(cmd),
+					Key: ticketID, Report: report, Summary: summary, Actor: commandActor(cmd),
 				})
 				if err != nil {
 					return err
@@ -123,5 +143,6 @@ Examples:
 	cmd.Flags().StringVar(&authorizedBy, "authorized-by", "", cli.Flag(cli.Optional, "Human who authorized a delegated owner move (the runner executes it)", "", ""))
 	cmd.Flags().StringVar(&report, "report", "", cli.Flag(cli.Conditional, "Closing report markdown, with -s done", "", ""))
 	addBodyFileFlag(cmd, "report-file", "Read the closing report markdown from a file, with -s done")
+	cmd.Flags().StringVar(&summary, "summary", "", cli.Flag(cli.Conditional, "One sentence of what was done: the short close for a P2 or P3 ticket with recorded evidence, with -s done", "", ""))
 	return cmd
 }

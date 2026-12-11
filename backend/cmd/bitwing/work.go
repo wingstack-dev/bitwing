@@ -70,7 +70,7 @@ Examples:
   bitwing ticket comment -i BW-3 -m "blocked on schema decision"`,
 	}
 	cmd.AddCommand(ticketCreateCmd(), ticketListCmd(), ticketShowCmd(), ticketStatusCmd(),
-		ticketWorkflowCmd(), ticketTransitionsCmd(), ticketTransitionCmd(), ticketTransitionOccurrencesCmd(), ticketEvidenceCmd(),
+		ticketWorkflowCmd(), ticketTransitionsCmd(), ticketTransitionCmd(), ticketTransitionOccurrencesCmd(), ticketEvidenceCmd(), ticketRecordLandingsCmd(),
 		ticketContractCmd(), ticketStageCmd(),
 		ticketEditCmd(), snoozeCmd(false, false), snoozeCmd(false, true), ticketDeferCmd(), ticketAckCmd(), ticketLabelCmd(), ticketCommentCmd(), ticketReportCmd(), ticketExportCmd(),
 		ticketHistoryCmd(), ticketRevertCmd(), ticketEventsCmd(), ticketTimelineCmd(), ticketLinkCmd(), ticketUnlinkCmd(),

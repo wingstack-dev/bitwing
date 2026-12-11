@@ -30,5 +30,6 @@ type Ledger interface {
 	DeliveryOps
 	EscalationOps
 	InfoOps
+	LandingOps
 	io.Closer
 }

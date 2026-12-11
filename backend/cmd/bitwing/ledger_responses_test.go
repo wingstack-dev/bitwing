@@ -80,7 +80,7 @@ func TestLedgerAuthorFlagAcrossAttributedCommands(t *testing.T) {
 	root := newRootCmd()
 	paths := []string{
 		"ticket create", "ticket comment", "ticket report", "ticket status", "ticket edit", "ticket close", "ticket defer", "ticket revert",
-		"ticket transition", "ticket evidence", "ticket contract opt-out",
+		"ticket transition", "ticket evidence", "ticket record-landings", "ticket contract opt-out",
 		"ticket escalation raise", "ticket escalation handoff", "ticket escalation resolve",
 		"ticket delivery declare", "ticket delivery drop", "group add", "group rm-ticket",
 	}

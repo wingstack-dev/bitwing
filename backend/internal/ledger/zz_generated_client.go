@@ -125,6 +125,10 @@ func (c *Client) LabelTicket(ctx context.Context, req LabelTicketRequest) (Label
 	return call[LabelTicketRequest, LabelTicketResponse](ctx, c, "LabelTicket", req)
 }
 
+func (c *Client) LandingCursor(ctx context.Context, req LandingCursorRequest) (LandingCursorResponse, error) {
+	return call[LandingCursorRequest, LandingCursorResponse](ctx, c, "LandingCursor", req)
+}
+
 func (c *Client) LedgerInfo(ctx context.Context, req LedgerInfoRequest) (LedgerInfoResponse, error) {
 	return call[LedgerInfoRequest, LedgerInfoResponse](ctx, c, "LedgerInfo", req)
 }
@@ -231,6 +235,10 @@ func (c *Client) RaiseEscalation(ctx context.Context, req RaiseEscalationRequest
 
 func (c *Client) RecordCheckRun(ctx context.Context, req RecordCheckRunRequest) (RecordCheckRunResponse, error) {
 	return call[RecordCheckRunRequest, RecordCheckRunResponse](ctx, c, "RecordCheckRun", req)
+}
+
+func (c *Client) RecordLandings(ctx context.Context, req RecordLandingsRequest) (RecordLandingsResponse, error) {
+	return call[RecordLandingsRequest, RecordLandingsResponse](ctx, c, "RecordLandings", req)
 }
 
 func (c *Client) RecordWorkflowEvidence(ctx context.Context, req RecordWorkflowEvidenceRequest) (RecordWorkflowEvidenceResponse, error) {

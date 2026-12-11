@@ -89,6 +89,7 @@
   "ticket link": "record",
   "ticket list": "list",
   "ticket queue": "list",
+  "ticket record-landings": "list",
   "ticket report": "data-or-document",
   "ticket revert": "record",
   "ticket show": "record",

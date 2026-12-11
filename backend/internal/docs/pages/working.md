@@ -123,6 +123,26 @@ Ticket comments, reports, delivery records, and the timeline preserve what
 happened. A lead can merge or release without routing the operation through
 Bitwing.
 
+`ticket record-landings` reads a repository's branch and records each commit as
+evidence on every ticket its subject or `Tickets:` trailer names, moving triage
+tickets to `in_flight`. It remembers how far it read, so a hook or schedule can
+run it after every landing without recording anything twice. It never closes a
+ticket:
+
+```sh
+bitwing ticket record-landings --repo ~/code/bitwing
+```
+
+Close a P2 or P3 ticket that has recorded evidence and owes no required delivery
+stage with one sentence. Everything else, and anything that left work undone or
+a decision to explain, takes the full closing report:
+
+```sh
+bitwing ticket status -i BW-n -s done --summary "Fixed the typo in the status help."
+bitwing ticket report --scaffold -o plain > report.md
+bitwing ticket status -i BW-n -s done --report-file report.md
+```
+
 For multi-repository changes, one ticket may name every affected repository and
 one Xwing session may contain them. Bitwing delivery declarations
 are useful when the ledger must prove each repository landed; otherwise ordinary

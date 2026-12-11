@@ -25,7 +25,9 @@ type TicketDetailOps interface {
 	// in_flight transition that pins the delivery profiles, every required
 	// stage those profiles still block completion on, the report itself, and
 	// the move to done. Steps names what it did, for a caller that reports
-	// progress.
+	// progress. With Summary instead of Report it is the short close: a
+	// P2 or P3 ticket that already carries evidence and owes no required
+	// stage closes on one sentence.
 	CompleteTicket(ctx context.Context, req CompleteTicketRequest) (CompleteTicketResponse, error)
 	// LinkTickets records a typed edge between two tickets.
 	LinkTickets(ctx context.Context, req LinkTicketsRequest) (LinkTicketsResponse, error)
@@ -100,11 +102,12 @@ func (l *Local) SetTicketStatus(ctx context.Context, req SetTicketStatusRequest)
 }
 
 // CompleteTicketRequest carries the closing report the whole sequence is
-// driven from.
+// driven from, or for a short close the one-sentence Summary in its place.
 type CompleteTicketRequest struct {
-	Key    string `json:"key"`
-	Report string `json:"report"`
-	Actor  string `json:"actor,omitempty"`
+	Key     string `json:"key"`
+	Report  string `json:"report"`
+	Summary string `json:"summary,omitempty"`
+	Actor   string `json:"actor,omitempty"`
 }
 
 // CompleteTicketResponse carries the closed ticket and, in order, what the
@@ -118,6 +121,12 @@ func (l *Local) CompleteTicket(ctx context.Context, req CompleteTicketRequest) (
 	id, err := l.store.ResolveTicketKey(ctx, req.Key)
 	if err != nil {
 		return CompleteTicketResponse{}, Invalid(err)
+	}
+	if req.Summary != "" {
+		if req.Report != "" {
+			return CompleteTicketResponse{}, Invalid(errors.New("pass a closing report or a short-close summary, not both"))
+		}
+		return l.closeShort(ctx, id, req)
 	}
 	// safety: validated before anything is written, so an incomplete report
 	// leaves the ticket where it was.
@@ -157,6 +166,77 @@ func (l *Local) CompleteTicket(ctx context.Context, req CompleteTicketRequest) (
 		return CompleteTicketResponse{}, Fail(KindInvalid, afterSteps(err, steps))
 	}
 	return CompleteTicketResponse{Ticket: ticket, Steps: steps}, nil
+}
+
+// closeShort closes a low-stakes ticket on one sentence. Everything that would
+// refuse it is checked before the report is written, so a refused short close
+// leaves the ticket where it was.
+func (l *Local) closeShort(ctx context.Context, id int64, req CompleteTicketRequest) (CompleteTicketResponse, error) {
+	summary := strings.TrimSpace(req.Summary)
+	key := work.TicketKey(id)
+	fullReport := fmt.Sprintf("\n  close it with the full report: bitwing ticket report --scaffold -i %s", key)
+	if summary == "" || strings.ContainsAny(summary, "\r\n") {
+		return CompleteTicketResponse{}, Invalid(errors.New("--summary is one sentence on one line" + fullReport))
+	}
+	ticket, err := l.store.GetTicket(ctx, id)
+	if err != nil {
+		return CompleteTicketResponse{}, NotFound(err)
+	}
+	if ticket.Status == work.StatusDone {
+		return CompleteTicketResponse{}, Conflict(fmt.Errorf("%s is already done", key))
+	}
+	if ticket.Priority == work.PriorityP0 || ticket.Priority == "P1" {
+		return CompleteTicketResponse{}, Invalid(fmt.Errorf("%s is %s; a short close is only for P2 and P3 tickets%s", key, ticket.Priority, fullReport))
+	}
+	contract, err := l.store.TicketDeliveryContract(ctx, id)
+	if err != nil {
+		return CompleteTicketResponse{}, Fail(KindInternal, err)
+	}
+	var owed []string
+	for _, ob := range contract.Obligations {
+		if ob.Stage.Required && !ob.Satisfied {
+			owed = append(owed, ob.Repository+"/"+ob.Stage.Key)
+		}
+	}
+	if len(owed) > 0 {
+		return CompleteTicketResponse{}, Invalid(fmt.Errorf("%s owes required delivery stages (%s), which a short close does not settle%s", key, strings.Join(owed, ", "), fullReport))
+	}
+	evidence, err := l.store.ListWorkflowEvidence(ctx, id)
+	if err != nil {
+		return CompleteTicketResponse{}, Fail(KindInternal, err)
+	}
+	if len(evidence) == 0 {
+		return CompleteTicketResponse{}, Invalid(fmt.Errorf("%s has no recorded evidence; a short close needs at least one\n  record a landed commit: bitwing ticket record-landings --repo <path>\n  or record evidence: bitwing ticket evidence -i %s --kind <kind>", key, key))
+	}
+	if _, err := l.store.AddComment(ctx, id, req.Actor, shortCloseReport(summary, evidence)); err != nil {
+		return CompleteTicketResponse{}, Fail(KindInvalid, err)
+	}
+	steps := []string{"short closing report recorded"}
+	done := work.StatusDone
+	ticket, err = l.store.UpdateTicket(ctx, id, work.TicketUpdate{Status: &done}, req.Actor)
+	if err != nil {
+		return CompleteTicketResponse{}, Fail(KindInvalid, afterSteps(err, steps))
+	}
+	return CompleteTicketResponse{Ticket: ticket, Steps: steps}, nil
+}
+
+// shortCloseReport carries the Summary and Done headings a closing report is
+// found by, so readers of the latest report see a short close too.
+func shortCloseReport(summary string, evidence []work.WorkflowEvidence) string {
+	var b strings.Builder
+	b.WriteString("## Summary\n" + summary + "\n\n## Done\nEvidence:\n")
+	for _, e := range evidence {
+		line := "- " + e.Kind
+		if e.Revision != "" {
+			line += " " + e.Revision
+		}
+		var landing work.Landing
+		if e.Kind == work.EvidenceLandedCommit && json.Unmarshal(e.Payload, &landing) == nil && landing.Subject != "" {
+			line += fmt.Sprintf(" %q (%s)", landing.Subject, landing.Repository)
+		}
+		b.WriteString(line + "\n")
+	}
+	return b.String()
 }
 
 // afterSteps names what a failed sequence had already committed, since the

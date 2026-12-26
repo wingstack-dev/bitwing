@@ -845,6 +845,13 @@ type serveOptions struct {
 	noScheduledBackups bool
 }
 
+func (o *serveOptions) dashboardPort() string {
+	if o.noUI {
+		return ""
+	}
+	return o.uiPort
+}
+
 // defaultServeAddr must stay spelled identically in bin/build-frontend.sh: the
 // dashboard bundle bakes it in, and a different spelling makes builds stale.
 const defaultServeAddr = "127.0.0.1:3201"
@@ -953,11 +960,12 @@ func (o *serveOptions) run(cmd *cli.Command, _ []string) error {
 		return err
 	}
 	cfg := config.Config{
-		OwnerActor:   userConfig.DashboardActor(),
-		HTTPAddr:     o.addr,
-		DatabasePath: o.db,
-		APIToken:     apiToken,
-		RoutesAway:   ledgerRoutesAway,
+		OwnerActor:    userConfig.DashboardActor(),
+		HTTPAddr:      o.addr,
+		DashboardPort: o.dashboardPort(),
+		DatabasePath:  o.db,
+		APIToken:      apiToken,
+		RoutesAway:    ledgerRoutesAway,
 	}
 
 	ctx := context.Background()

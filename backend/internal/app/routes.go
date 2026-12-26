@@ -95,7 +95,7 @@ func (s *Server) buildRouter() http.Handler {
 }
 
 func (s *Server) withMiddleware(handler http.Handler) http.Handler {
-	handler = middleware.BrowserGuard(s.cfg.HTTPAddr, handler)
+	handler = middleware.BrowserGuard(s.cfg.HTTPAddr, s.cfg.DashboardPort, handler)
 	if s.cfg.APIToken != "" {
 		handler = middleware.RequireToken(s.cfg.APIToken)(handler)
 	}

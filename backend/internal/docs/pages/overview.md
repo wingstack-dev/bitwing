@@ -182,8 +182,8 @@ across temporary revision builds and read before/after metadata from that file.
 ## Server lifecycle
 
 The API and loopback proxy reject state-changing browser requests with a foreign
-`Origin` or `Sec-Fetch-Site: cross-site`. HTTP(S) origins on `localhost`,
-`127.0.0.1`, and `[::1]` are allowed, including the dashboard's configured port.
+`Origin` or `Sec-Fetch-Site: cross-site`. They accept the API's own origin and
+HTTP origins on `localhost`, `127.0.0.1`, and `[::1]` at the configured dashboard port.
 When bound to loopback, both reads and writes require one of those loopback
 names in `Host`, with the listening port. CLI requests need no browser headers.
 Non-loopback listeners still accept remote hosts and require the bearer token.

@@ -73,8 +73,14 @@ func newProxyServer(o *serveOptions) (ledgerServer, error) {
 	handler, cancel := withLifetime(ledgerproxy.Handler(ledgerproxy.Options{Remote: target, Token: token, Self: func() any { return app.RuntimeBuildInfo() }}))
 	mux := http.NewServeMux()
 	mux.Handle("GET "+app.DashboardSettingsPath, app.DashboardSettings{OwnerActor: cfg.DashboardActor()})
-	mux.Handle("/", handler)
-	return &proxyServer{srv: &http.Server{Addr: o.addr, Handler: middleware.BrowserGuard(o.addr, mux), ReadHeaderTimeout: 10 * time.Second}, cancel: cancel}, nil
+	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The local guard already checked the browser. The upstream API sees a server request.
+		req := r.Clone(r.Context())
+		req.Header.Del("Origin")
+		req.Header.Del("Sec-Fetch-Site")
+		handler.ServeHTTP(w, req)
+	}))
+	return &proxyServer{srv: &http.Server{Addr: o.addr, Handler: middleware.BrowserGuard(o.addr, o.dashboardPort(), mux), ReadHeaderTimeout: 10 * time.Second}, cancel: cancel}, nil
 }
 
 // proxyServer is the loopback proxy with a shutdown that ends its streams. The

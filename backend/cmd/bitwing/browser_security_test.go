@@ -36,11 +36,13 @@ func rawBrowserRequestTo(t *testing.T, handler http.Handler, path, method, host,
 func TestBrowserRequestsAtAPIAndProxy(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("BITWING_LEDGER_TOKEN", "test-secret")
+	const dashboardPort = "43210"
 	for _, proxy := range []bool{false, true} {
 		t.Run(fmt.Sprintf("proxy=%t", proxy), func(t *testing.T) {
-			cfg := config.Config{HTTPAddr: "127.0.0.1:3201", DatabasePath: filepath.Join(t.TempDir(), "ledger.db")}
+			cfg := config.Config{HTTPAddr: "127.0.0.1:3201", DashboardPort: dashboardPort, DatabasePath: filepath.Join(t.TempDir(), "ledger.db")}
 			if proxy {
 				cfg.HTTPAddr, cfg.APIToken = ":0", "test-secret"
+				cfg.DashboardPort = "3200"
 			}
 			server, err := app.NewServer(context.Background(), cfg)
 			if err != nil {
@@ -51,7 +53,7 @@ func TestBrowserRequestsAtAPIAndProxy(t *testing.T) {
 			if proxy {
 				upstream := httptest.NewServer(handler)
 				t.Cleanup(upstream.Close)
-				p, err := newProxyServer(&serveOptions{addr: "127.0.0.1:3201", proxy: upstream.URL})
+				p, err := newProxyServer(&serveOptions{addr: "127.0.0.1:3201", uiPort: dashboardPort, proxy: upstream.URL})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -63,17 +65,20 @@ func TestBrowserRequestsAtAPIAndProxy(t *testing.T) {
 				want                        int
 			}{
 				{"CLI", "POST", "127.0.0.1:3201", "", 201},
-				{"dashboard", "POST", "localhost:3201", "Origin: http://localhost:3200\r\nSec-Fetch-Site: same-origin\r\n", 201},
-				{"custom dashboard port", "POST", "127.0.0.1:3201", "Origin: http://127.0.0.1:43210\r\n", 201},
-				{"IPv6 dashboard", "POST", "[::1]:3201", "Origin: http://[::1]:3200\r\n", 201},
+				{"dashboard", "POST", "localhost:3201", "Origin: http://localhost:" + dashboardPort + "\r\nSec-Fetch-Site: same-origin\r\n", 201},
+				{"custom dashboard port", "POST", "127.0.0.1:3201", "Origin: http://127.0.0.1:" + dashboardPort + "\r\n", 201},
+				{"IPv6 dashboard", "POST", "[::1]:3201", "Origin: http://[::1]:" + dashboardPort + "\r\n", 201},
 				{"same origin", "POST", "localhost:3201", "Origin: http://localhost:3201\r\n", 201},
+				{"unconfigured dashboard port", "POST", "localhost:3201", "Origin: http://localhost:3200\r\nSec-Fetch-Site: same-site\r\n", 403},
+				{"other local page", "POST", "127.0.0.1:3201", "Origin: http://127.0.0.1:3500\r\n", 403},
+				{"multiple origins", "POST", "localhost:3201", "Origin: http://localhost:3201\r\nOrigin: http://localhost:3500\r\n", 403},
 				{"foreign origin", "POST", "127.0.0.1:3201", "Origin: https://evil.example\r\n", 403},
 				{"opaque origin", "POST", "127.0.0.1:3201", "Origin: null\r\n", 403},
 				{"malformed origin", "POST", "127.0.0.1:3201", "Origin: http://localhost:3200@evil.example\r\n", 403},
 				{"origin path", "POST", "127.0.0.1:3201", "Origin: http://localhost:3200/path\r\n", 403},
 				{"origin scheme", "POST", "127.0.0.1:3201", "Origin: ftp://localhost:3200\r\n", 403},
 				{"fetch metadata", "POST", "127.0.0.1:3201", "Sec-Fetch-Site: cross-site\r\n", 403},
-				{"fetch metadata overrides loopback origin", "POST", "127.0.0.1:3201", "Origin: http://localhost:3200\r\nSec-Fetch-Site: cross-site\r\n", 403},
+				{"fetch metadata overrides loopback origin", "POST", "127.0.0.1:3201", "Origin: http://localhost:" + dashboardPort + "\r\nSec-Fetch-Site: cross-site\r\n", 403},
 				{"origin overrides fetch metadata", "POST", "127.0.0.1:3201", "Origin: https://evil.example\r\nSec-Fetch-Site: same-origin\r\n", 403},
 				{"cross-site PATCH", "PATCH", "127.0.0.1:3201", "Sec-Fetch-Site: cross-site\r\n", 403},
 				{"cross-site DELETE", "DELETE", "127.0.0.1:3201", "Origin: https://evil.example\r\n", 403},

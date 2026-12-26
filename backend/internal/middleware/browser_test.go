@@ -11,6 +11,30 @@ import (
 	"testing"
 )
 
+func TestBrowserGuardWithoutDashboard(t *testing.T) {
+	handler := BrowserGuard("127.0.0.1:3201", "", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	for _, tc := range []struct {
+		origin string
+		status int
+	}{
+		{"", http.StatusNoContent},
+		{"http://localhost:3201", http.StatusNoContent},
+		{"http://localhost:3200", http.StatusForbidden},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "http://localhost:3201/api/work/tickets", nil)
+		if tc.origin != "" {
+			req.Header.Set("Origin", tc.origin)
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != tc.status {
+			t.Errorf("Origin %q: status = %d, want %d", tc.origin, rec.Code, tc.status)
+		}
+	}
+}
+
 func TestBrowserGuardCapsChunkedBodies(t *testing.T) {
 	for _, size := range []int{1 << 20, 1<<20 + 1} {
 		raw := fmt.Sprintf("POST / HTTP/1.1\r\nHost: localhost:3201\r\nTransfer-Encoding: chunked\r\n\r\n%x\r\n%s\r\n0\r\n\r\n", size, strings.Repeat("x", size))
@@ -20,7 +44,7 @@ func TestBrowserGuardCapsChunkedBodies(t *testing.T) {
 		}
 		var read int
 		var readErr error
-		handler := BrowserGuard("127.0.0.1:3201", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		handler := BrowserGuard("127.0.0.1:3201", "", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			body, err := io.ReadAll(r.Body)
 			read, readErr = len(body), err
 		}))
@@ -37,7 +61,7 @@ func TestBrowserGuardCapsChunkedBodies(t *testing.T) {
 }
 
 func TestBrowserGuardUsesActualPortForEphemeralListeners(t *testing.T) {
-	srv := httptest.NewServer(BrowserGuard("127.0.0.1:0", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := httptest.NewServer(BrowserGuard("127.0.0.1:0", "", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})))
 	defer srv.Close()

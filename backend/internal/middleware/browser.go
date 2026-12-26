@@ -11,7 +11,7 @@ import (
 
 // BrowserGuard rejects cross-site writes and loopback DNS rebinding before a
 // handler can use local credentials. Non-browser clients need no extra headers.
-func BrowserGuard(addr string, next http.Handler) http.Handler {
+func BrowserGuard(addr, dashboardPort string, next http.Handler) http.Handler {
 	_, port, _ := net.SplitHostPort(addr)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		boundPort := port
@@ -26,8 +26,9 @@ func BrowserGuard(addr string, next http.Handler) http.Handler {
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
-			origin := r.Header.Get("Origin")
-			if r.Header.Get("Sec-Fetch-Site") == "cross-site" || (origin != "" && !localOrigin(origin, r)) {
+			origins := r.Header.Values("Origin")
+			if r.Header.Get("Sec-Fetch-Site") == "cross-site" || len(origins) > 1 ||
+				(len(origins) == 1 && !allowedWriteOrigin(origins[0], dashboardPort, r)) {
 				http.Error(w, "cross-site write forbidden", http.StatusForbidden)
 				return
 			}
@@ -45,14 +46,29 @@ func loopbackHost(host string) bool {
 	return strings.EqualFold(host, "localhost") || host == "127.0.0.1" || host == "::1"
 }
 
-func localOrigin(raw string, r *http.Request) bool {
+func allowedWriteOrigin(raw, dashboardPort string, r *http.Request) bool {
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil ||
+		u.Path != "" || u.ForceQuery || u.RawQuery != "" || strings.Contains(raw, "#") {
 		return false
 	}
 	scheme := "http"
 	if r.TLS != nil {
 		scheme = "https"
 	}
-	return loopbackHost(u.Hostname()) || (u.Scheme == scheme && strings.EqualFold(u.Host, r.Host))
+	api := &url.URL{Scheme: scheme, Host: r.Host}
+	if u.Scheme == scheme && strings.EqualFold(u.Hostname(), api.Hostname()) && originPort(u) == originPort(api) {
+		return true
+	}
+	return dashboardPort != "" && u.Scheme == "http" && loopbackHost(u.Hostname()) && originPort(u) == dashboardPort
+}
+
+func originPort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	if u.Scheme == "https" {
+		return "443"
+	}
+	return "80"
 }

@@ -4,9 +4,10 @@ import "net"
 
 // Config holds runtime configuration for the bitwing backend server.
 type Config struct {
-	HTTPAddr     string
-	DatabasePath string
-	OwnerActor   string
+	HTTPAddr      string
+	DashboardPort string
+	DatabasePath  string
+	OwnerActor    string
 	// APIToken gates every API route behind a bearer token. Loopback-only
 	// servers leave it empty; exposing the API beyond loopback requires it.
 	APIToken string

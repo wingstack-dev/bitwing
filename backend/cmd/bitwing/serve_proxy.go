@@ -74,7 +74,7 @@ func newProxyServer(o *serveOptions) (ledgerServer, error) {
 	mux := http.NewServeMux()
 	mux.Handle("GET "+app.DashboardSettingsPath, app.DashboardSettings{OwnerActor: cfg.DashboardActor()})
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The local guard already checked the browser. The upstream API sees a server request.
+		// safety: BrowserGuard has already checked these headers, and the upstream API would refuse this port.
 		req := r.Clone(r.Context())
 		req.Header.Del("Origin")
 		req.Header.Del("Sec-Fetch-Site")

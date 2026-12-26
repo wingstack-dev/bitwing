@@ -40,3 +40,35 @@ test("attach the API token only to API requests", () => {
     else process.env.BITWING_API_TOKEN = previous;
   }
 });
+
+test("forward dashboard writes only from the matching browser origin or a non-browser client", () => {
+  const previous = process.env.BITWING_API_TOKEN;
+  process.env.BITWING_API_TOKEN = "test-token";
+  try {
+    const cases = [
+      { method: "POST", origin: "http://localhost:3200", status: 200 },
+      { method: "POST", origin: "http://localhost:3201", status: 403 },
+      { method: "POST", origin: "http://127.0.0.1:3200", status: 403 },
+      { method: "POST", origin: "null", status: 403 },
+      { method: "POST", origin: "http://localhost:3200/tasks", status: 403 },
+      { method: "POST", status: 200 },
+      { method: "OPTIONS", origin: "http://localhost:3201", status: 403 },
+      { method: "GET", origin: "http://localhost:3201", status: 200 },
+      { method: "HEAD", origin: "http://localhost:3201", status: 200 },
+    ];
+    for (const { method, origin, status } of cases) {
+      const response = middleware(new NextRequest("http://localhost:3200/api/work/tickets", {
+        method,
+        headers: { host: "localhost:3200", ...(origin === undefined ? {} : { origin }) },
+      }));
+      assert.equal(response.status, status, `${method} from ${origin ?? "CLI"}`);
+      assert.equal(
+        response.headers.get("x-middleware-request-authorization"),
+        status === 200 ? "Bearer test-token" : null,
+      );
+    }
+  } finally {
+    if (previous === undefined) delete process.env.BITWING_API_TOKEN;
+    else process.env.BITWING_API_TOKEN = previous;
+  }
+});

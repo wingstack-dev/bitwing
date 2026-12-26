@@ -143,3 +143,54 @@ func TestEnsureFrontendBuildRejectsDevelopmentAssetsWithoutAScript(t *testing.T)
 		}
 	}
 }
+
+func TestServeRunGivesTheFrontendTheResolvedAPIToken(t *testing.T) {
+	for _, tc := range []struct {
+		name, file, env string
+		args            []string
+	}{
+		{name: "key file", file: "test-key\n"},
+		{name: "flag over variable", env: "other-key", args: []string{"--token", "test-key"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			paths := isolateServeHome(t)
+			if tc.file != "" {
+				if err := os.WriteFile(filepath.Join(filepath.Dir(paths.pid), apiTokenFile), []byte(tc.file), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Setenv("BITWING_API_TOKEN", tc.env)
+			t.Setenv("BITWING_SRC", frontendFixture(t, true))
+			bin := t.TempDir()
+			pnpm := "#!/bin/sh\nprintf '%s' \"$BITWING_API_TOKEN\" >" + bin + "/token\nprintf '%s' \"$*\" >" + bin + "/argv\n"
+			if err := os.WriteFile(filepath.Join(bin, "pnpm"), []byte(pnpm), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+			args := append([]string{
+				"serve", "run", "--dev", "--no-scheduled-backups",
+				"--addr", "127.0.0.1:" + freePort(t), "--ui-port", freePort(t),
+				"--db", filepath.Join(t.TempDir(), "ledger.db"),
+			}, tc.args...)
+			_, err := runCLI(t, newRootCmd(), args...)
+			if err == nil || !strings.Contains(err.Error(), "frontend exited") {
+				t.Fatalf("serve run = %v, want it to end with its frontend", err)
+			}
+			token, err := os.ReadFile(filepath.Join(bin, "token"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(token) != "test-key" {
+				t.Errorf("frontend got token %q, want the one the API requires", token)
+			}
+			argv, err := os.ReadFile(filepath.Join(bin, "argv"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(argv), "test-key") {
+				t.Errorf("token leaked into the frontend's argv: %s", argv)
+			}
+		})
+	}
+}

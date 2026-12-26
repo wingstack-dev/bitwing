@@ -9,4 +9,5 @@
 - **Dashboard** uses `owner_actor` from the server configuration for attribution.
 - **Findings** opens on an empty ledger.
 - **Setup** records the enclosing checkout and explains how to start the dashboard when none is configured.
+- **Dashboard** loads its data when `serve run` reads the API token from `~/.bitwing/api.token` or `--token`; its requests were refused with 401 before.
 - **Dashboard** checks that the frontend belongs to a Bitwing source checkout before starting it.

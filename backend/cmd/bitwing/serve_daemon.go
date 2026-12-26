@@ -351,7 +351,7 @@ func serveChildArgs(o *serveOptions, pidPath string) []string {
 }
 
 // serveChildEnv augments base with the resolved secrets, never argv: a token on
-// the command line is exposed in ps output for the daemon's whole lifetime.
+// the command line is exposed in ps output for the child's whole lifetime.
 func serveChildEnv(base []string, apiToken string) []string {
 	env := base
 	if apiToken != "" {

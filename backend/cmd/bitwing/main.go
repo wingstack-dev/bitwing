@@ -1015,7 +1015,7 @@ func (o *serveOptions) run(cmd *cli.Command, _ []string) error {
 		argv := frontendCommand(o.dev, o.uiPort)
 		uiCmd = exec.Command(argv[0], argv[1:]...)
 		uiCmd.Dir = frontendDir
-		uiCmd.Env = append(os.Environ(), "NEXT_PUBLIC_API_BASE_URL="+apiURL)
+		uiCmd.Env = append(serveChildEnv(os.Environ(), apiToken), "NEXT_PUBLIC_API_BASE_URL="+apiURL)
 		uiCmd.Stdout = os.Stdout
 		uiCmd.Stderr = os.Stderr
 		// hack: own process group, so the whole pnpm->next->node tree can be signaled
